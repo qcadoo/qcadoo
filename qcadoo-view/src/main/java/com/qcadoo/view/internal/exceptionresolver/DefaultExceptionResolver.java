@@ -43,6 +43,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.handler.SimpleMappingExceptionResolver;
+import org.springframework.web.util.HtmlUtils;
 
 import com.qcadoo.localization.api.TranslationService;
 import com.qcadoo.model.api.CopyException;
@@ -113,7 +114,7 @@ public final class DefaultExceptionResolver extends SimpleMappingExceptionResolv
             ExceptionInfo info = exceptionInfoResolver.getExceptionInfo(exception);
             customExceptionMessageHeader = translationService.translate(info.getMessageHeader(), LocaleContextHolder.getLocale());
             customExceptionMessageExplanation = translationService.translate(info.getMessageExplanation(),
-                    LocaleContextHolder.getLocale(), info.getMessageExplanationArgs());
+                    LocaleContextHolder.getLocale(), escapeArgs(info.getMessageExplanationArgs()));
 
         } else if (customExceptionMessage != null) {
 
@@ -131,7 +132,7 @@ public final class DefaultExceptionResolver extends SimpleMappingExceptionResolv
             } else {
                 customExceptionMessageExplanation = translationService.translate("qcadooView.errorPage.error."
                         + customExceptionMessage.getMessage() + ".explanation", LocaleContextHolder.getLocale(),
-                        customExceptionMessage.getEntityIdentifier());
+                        HtmlUtils.htmlEscape(customExceptionMessage.getEntityIdentifier()));
             }
             Throwable rootException = getRootException(exception);
 
@@ -163,12 +164,28 @@ public final class DefaultExceptionResolver extends SimpleMappingExceptionResolv
             String field = translationService.translate(exception.getEntity().getDataDefinition().getPluginIdentifier() + "."
                     + exception.getEntity().getDataDefinition().getName() + "." + error.getKey() + ".label", locale);
             return field + " - "
-                    + translationService.translate(error.getValue().getMessage(), locale, error.getValue().getVars());
+                    + translationService.translate(error.getValue().getMessage(), locale, escapeArgs(error.getValue().getVars()));
         }
         for (ErrorMessage error : exception.getEntity().getGlobalErrors()) {
-            return translationService.translate(error.getMessage(), locale, error.getVars());
+            return translationService.translate(error.getMessage(), locale, escapeArgs(error.getVars()));
         }
         return null;
+    }
+
+    // Translation arguments may come from user data or request values; the translated message itself
+    // is rendered unescaped by error.jsp because some messages intentionally contain markup.
+    private String[] escapeArgs(final String[] args) {
+        if (args == null) {
+            return null;
+        }
+
+        String[] escapedArgs = new String[args.length];
+
+        for (int i = 0; i < args.length; i++) {
+            escapedArgs[i] = args[i] == null ? null : HtmlUtils.htmlEscape(args[i]);
+        }
+
+        return escapedArgs;
     }
 
     private CustomTranslationMessage getCustomExceptionMessage(final Throwable throwable) {
