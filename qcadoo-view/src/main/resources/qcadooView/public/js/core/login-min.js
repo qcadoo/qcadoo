@@ -159,6 +159,14 @@ QCD.login = (function () {
         }
     }
 
+    function isSameOriginUrl(url) {
+        try {
+            return new URL(url, window.location.href).origin === window.location.origin;
+        } catch (e) {
+            return false;
+        }
+    }
+
     function onLoginClick() {
         hideMessagePanel();
 
@@ -182,7 +190,7 @@ QCD.login = (function () {
                 switch (response) {
                     case "loginSuccessfull":
                         if (isPopup == true) {
-                            window.location = targetUrl;
+                            window.location = isSameOriginUrl(targetUrl) ? targetUrl : "main.html";
                         } else if (window.parent.onLoginSuccess) {
                             window.parent.onLoginSuccess();
                         } else {
