@@ -30,9 +30,13 @@ import com.qcadoo.plugin.api.VersionOfDependency;
 import com.qcadoo.plugin.api.artifact.InputStreamPluginArtifact;
 import com.qcadoo.plugin.api.artifact.PluginArtifact;
 import com.qcadoo.plugins.plugins.constants.QcadooPluginsConstants;
+import com.qcadoo.security.api.SecurityRole;
+import com.qcadoo.security.api.SecurityRolesService;
+import com.qcadoo.security.constants.QcadooSecurityConstants;
 import com.qcadoo.view.api.crud.CrudService;
 import com.qcadoo.view.api.utils.SecurityEscapeService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -43,6 +47,7 @@ import org.springframework.web.servlet.ModelAndView;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Controller
 public class PluginManagmentUrlController {
@@ -50,6 +55,10 @@ public class PluginManagmentUrlController {
     private static final String L_TYPE = "type";
 
     private static final String L_HEADER_LABEL = "headerLabel";
+
+    private static final Pattern ACCEPT_REDIRECT_PATTERN = Pattern
+            .compile("^(performEnablingMultiplePlugins|performDisablingMultiplePlugins|performUninstallingMultiplePlugins)"
+                    + "\\.html\\?plugin=[\\w.-]+(&plugin=[\\w.-]+)*$");
 
     @Autowired
     private PluginManagmentPerformer pluginManagmentPerformer;
@@ -66,8 +75,21 @@ public class PluginManagmentUrlController {
     @Autowired
     private PluginAccessor pluginAccessor;
 
+    @Autowired
+    private SecurityRolesService securityRolesService;
+
+    private void checkAccess() {
+        SecurityRole superAdminRole = securityRolesService.getRoleByIdentifier(QcadooSecurityConstants.ROLE_SUPERADMIN);
+
+        if (Objects.isNull(superAdminRole) || !securityRolesService.canAccess(superAdminRole)) {
+            throw new AccessDeniedException("Plugin management requires " + QcadooSecurityConstants.ROLE_SUPERADMIN);
+        }
+    }
+
     @RequestMapping(value = "pluginPages/downloadPage", method = RequestMethod.GET)
     public ModelAndView getDownloadPageView(final Locale locale) {
+        checkAccess();
+
         ModelAndView mav = getCrudPopupView(QcadooPluginsConstants.VIEW_PLUGIN_DOWNLOAD, locale);
 
         mav.addObject(L_HEADER_LABEL, translationService.translate("qcadooPlugins.downloadView.header", locale));
@@ -80,6 +102,8 @@ public class PluginManagmentUrlController {
     @RequestMapping(value = "performDownload.html", method = RequestMethod.POST)
     @ResponseBody
     public String handleDownload(@RequestParam("file") final MultipartFile file, final Locale locale) {
+        checkAccess();
+
         try {
             PluginArtifact artifact = new InputStreamPluginArtifact(file.getOriginalFilename(), file.getInputStream());
             return pluginManagmentPerformer.performInstall(artifact);
@@ -90,6 +114,8 @@ public class PluginManagmentUrlController {
 
     @RequestMapping(value = "pluginPages/infoPage", method = RequestMethod.GET)
     public ModelAndView getInfoPageView(@RequestParam final Map<String, String> arguments, final Locale locale) {
+        checkAccess();
+
         ModelAndView mav = getCrudPopupView(QcadooPluginsConstants.VIEW_PLUGIN_INFO, locale);
 
         if ("success".equals(arguments.get(L_TYPE))) {
@@ -107,7 +133,11 @@ public class PluginManagmentUrlController {
                     translationService.translate("qcadooPlugins.pluginInfo.buttons." + securityEscapeService.encodeHtml(arguments.get("cancelLabel")), locale));
             mav.addObject("acceptButtonLabel",
                     translationService.translate("qcadooPlugins.pluginInfo.buttons." + securityEscapeService.encodeHtml(arguments.get("acceptLabel")), locale));
-            mav.addObject("acceptRedirect", arguments.get("acceptRedirect"));
+            String acceptRedirect = arguments.get("acceptRedirect");
+            if (acceptRedirect == null || !ACCEPT_REDIRECT_PATTERN.matcher(acceptRedirect).matches()) {
+                throw new IllegalStateException("Unsupported plugin info accept redirect");
+            }
+            mav.addObject("acceptRedirect", acceptRedirect);
 
         } else {
             throw new IllegalStateException("Unsuported plugin info type: " + securityEscapeService.encodeHtml(arguments.get(L_TYPE)));
@@ -122,6 +152,8 @@ public class PluginManagmentUrlController {
 
     @RequestMapping(value = "pluginPages/restartPage", method = RequestMethod.GET)
     public ModelAndView getRestartPageView(@RequestParam final Map<String, String> arguments, final Locale locale) {
+        checkAccess();
+
         ModelAndView mav = getCrudPopupView(QcadooPluginsConstants.VIEW_RESTART_VIEW, locale);
 
         mav.addObject(L_HEADER_LABEL, translationService.translate("qcadooPlugins.restartView.header", locale));
@@ -135,22 +167,30 @@ public class PluginManagmentUrlController {
     @RequestMapping(value = "pluginPages/performRestart", method = RequestMethod.POST)
     @ResponseBody
     public String handleRestart() {
+        checkAccess();
+
         pluginManagmentPerformer.performRestart();
         return "ok";
     }
 
-    @RequestMapping(value = "pluginPages/performEnablingMultiplePlugins", method = RequestMethod.GET)
+    @RequestMapping(value = "pluginPages/performEnablingMultiplePlugins", method = RequestMethod.POST)
     public String performEnablingMultiplePlugins(@RequestParam("plugin") final List<String> plugins, final Locale locale) {
+        checkAccess();
+
         return "redirect:" + pluginManagmentPerformer.performEnable(plugins);
     }
 
-    @RequestMapping(value = "pluginPages/performDisablingMultiplePlugins", method = RequestMethod.GET)
+    @RequestMapping(value = "pluginPages/performDisablingMultiplePlugins", method = RequestMethod.POST)
     public String performDisablingMultiplePlugins(@RequestParam("plugin") final List<String> plugins, final Locale locale) {
+        checkAccess();
+
         return "redirect:" + pluginManagmentPerformer.performDisable(plugins);
     }
 
-    @RequestMapping(value = "pluginPages/performUninstallingMultiplePlugins", method = RequestMethod.GET)
+    @RequestMapping(value = "pluginPages/performUninstallingMultiplePlugins", method = RequestMethod.POST)
     public String performUnonstallMultiplePlugins(@RequestParam("plugin") final List<String> plugins, final Locale locale) {
+        checkAccess();
+
         return "redirect:" + pluginManagmentPerformer.performRemove(plugins);
     }
 

@@ -23,6 +23,7 @@
  */
 package com.qcadoo.plugin.internal.filemanager;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.BDDMockito.given;
@@ -168,6 +169,39 @@ public class PluginFileManagerTest {
         // when
         defaultPluginFileManager.uploadPlugin(pluginArtifact);
 
+    }
+
+    @Test
+    public void shouldUploadPluginFileIntoTmpDirectoryUsingBaseNameOnly() throws Exception {
+        // given
+        File newPluginFile = new File(source, "newpluginname.jar");
+        FileUtils.touch(newPluginFile);
+
+        PluginArtifact pluginArtifact = mock(PluginArtifact.class);
+        given(pluginArtifact.getInputStream()).willReturn(new FileInputStream(newPluginFile));
+        given(pluginArtifact.getName()).willReturn("../destination/uploadpluginname.jar");
+
+        // when
+        File pluginFile = defaultPluginFileManager.uploadPlugin(pluginArtifact);
+
+        // then
+        assertTrue(pluginFile.exists());
+        assertEquals(source.getCanonicalFile(), pluginFile.getCanonicalFile().getParentFile());
+        assertFalse(new File(destination, "uploadpluginname.jar").exists());
+    }
+
+    @Test(expected = PluginException.class)
+    public void shouldThrowExceptionOnUploadingPluginFileWithoutJarExtension() throws Exception {
+        // given
+        File newPluginFile = new File(source, "newpluginname.jar");
+        FileUtils.touch(newPluginFile);
+
+        PluginArtifact pluginArtifact = mock(PluginArtifact.class);
+        given(pluginArtifact.getInputStream()).willReturn(new FileInputStream(newPluginFile));
+        given(pluginArtifact.getName()).willReturn("uploadpluginname.jsp");
+
+        // when
+        defaultPluginFileManager.uploadPlugin(pluginArtifact);
     }
 
     @After

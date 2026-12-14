@@ -70,8 +70,12 @@ String ctx = request.getContextPath();
 				</a>
 			</div>
 			
+			<form id="acceptForm" method="post" action="<c:out value='${acceptRedirect}'/>" style="display: none">
+				<input type="hidden" name="<c:out value='${_csrf.parameterName}'/>" value="<c:out value='${_csrf.token}'/>" />
+			</form>
+
 			<div class="linkButton activeButton confirmButton">
-				<a href="#" onclick="QCD.components.elements.utils.LoadingIndicator.blockElement($('body')); window.location='${acceptRedirect}'">
+				<a href="#" onclick="QCD.components.elements.utils.LoadingIndicator.blockElement($('body')); document.getElementById('acceptForm').submit(); return false;">
 					<span>
 						<div>${acceptButtonLabel}</div>
 					</span>
