@@ -38,6 +38,8 @@ public final class ResourceFilter implements Filter {
 
     private static final List<String> NOT_STATIC_EXTENSIONS = Arrays.asList("html", "pdf", "xls", "xlsx", "json", "");
 
+    private static final String WELCOME_FILE = "index.jsp";
+
     @Autowired
     private ResourceService resourceService;
 
@@ -52,7 +54,9 @@ public final class ResourceFilter implements Filter {
         }
 
         String[] uriParts = uri.split("/");
-        if ("files".equals(uriParts[0]) || "rest".equals(uriParts[0])) {
+        // the container maps a request for the context root to the welcome file before filters run
+        if ("files".equals(uriParts[0]) || "rest".equals(uriParts[0]) || WELCOME_FILE.equals(uri)
+                || isContextRootRequest(httpRequest)) {
             chain.doFilter(request, response);
             return;
         }
@@ -75,6 +79,10 @@ public final class ResourceFilter implements Filter {
         String pathInfo = httpRequest.getPathInfo();
 
         return (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
+    }
+
+    private boolean isContextRootRequest(final HttpServletRequest httpRequest) {
+        return (httpRequest.getContextPath() + "/").equals(httpRequest.getRequestURI());
     }
 
     @Override
