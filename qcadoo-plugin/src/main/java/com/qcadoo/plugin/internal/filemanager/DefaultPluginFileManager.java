@@ -28,8 +28,11 @@ import static java.lang.System.getProperty;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Locale;
 
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +46,8 @@ import com.qcadoo.plugin.internal.api.PluginFileManager;
 public final class DefaultPluginFileManager implements PluginFileManager {
 
     private static final String L_FILE_SEPARATOR = "file.separator";
+
+    private static final String L_JAR_EXTENSION = ".jar";
 
     private static final Logger LOG = LoggerFactory.getLogger(DefaultPluginFileManager.class);
 
@@ -77,8 +82,19 @@ public final class DefaultPluginFileManager implements PluginFileManager {
     @Override
     public File uploadPlugin(final PluginArtifact pluginArtifact) {
         InputStream input = pluginArtifact.getInputStream();
-        File pluginFile = new File(pluginsTmpPath + getProperty(L_FILE_SEPARATOR) + pluginArtifact.getName());
+        String filename = FilenameUtils.getName(pluginArtifact.getName());
+
+        if (StringUtils.isBlank(filename) || filename.startsWith(".")
+                || !filename.toLowerCase(Locale.ROOT).endsWith(L_JAR_EXTENSION)) {
+            throw new PluginException("Invalid plugin file name, only plain *" + L_JAR_EXTENSION + " file names are allowed");
+        }
+
+        File pluginFile = new File(pluginsTmpPath + getProperty(L_FILE_SEPARATOR) + filename);
         try {
+            if (!pluginFile.getCanonicalFile().getParentFile().equals(new File(pluginsTmpPath).getCanonicalFile())) {
+                throw new PluginException("Invalid plugin file name, file must be placed in plugins temporary directory");
+            }
+
             FileUtils.copyInputStreamToFile(input, pluginFile);
         } catch (IOException e) {
             LOG.error("Problem with upload plugin file - " + e.getMessage());

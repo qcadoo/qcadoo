@@ -34,6 +34,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.Resource;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
+import org.springframework.util.StringUtils;
 
 import com.qcadoo.view.internal.resource.ResourceModule;
 import com.qcadoo.view.internal.resource.ResourceService;
@@ -43,6 +44,8 @@ public class UniversalResourceModule extends ResourceModule {
     private final ApplicationContext applicationContext;
 
     private final String uriPattern;
+
+    private static final char[] FORBIDDEN_CHARACTERS = { '\\', '%', ';', '\0' };
 
     private final PathMatcher matcher = new AntPathMatcher();
 
@@ -75,10 +78,32 @@ public class UniversalResourceModule extends ResourceModule {
     }
 
     private Resource getResourceFromURI(final String uri) {
-        if (matcher.match(uriPattern, uri)) {
+        if (isSafePath(uri) && matcher.match(uriPattern, uri)) {
             return applicationContext.getResource("classpath:" + uri);
         }
         return null;
+    }
+
+    /**
+     * Rejects request URIs that could escape the plugin's resource directory once the resource loader normalises them: dot
+     * segments, empty segments, backslashes, percent-encoding, path parameters and NUL characters.
+     */
+    static boolean isSafePath(final String uri) {
+        if (uri == null || uri.isEmpty() || uri.charAt(0) != '/') {
+            return false;
+        }
+        for (char forbidden : FORBIDDEN_CHARACTERS) {
+            if (uri.indexOf(forbidden) >= 0) {
+                return false;
+            }
+        }
+        String[] segments = uri.substring(1).split("/", -1);
+        for (String segment : segments) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
+                return false;
+            }
+        }
+        return uri.equals(StringUtils.cleanPath(uri));
     }
 
     private String getContentTypeFromURI(final HttpServletRequest request) {

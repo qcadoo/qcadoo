@@ -30,6 +30,9 @@ import com.qcadoo.model.api.EntityList;
 import com.qcadoo.report.api.ReportException;
 import com.qcadoo.report.api.ReportService;
 import com.qcadoo.report.api.ReportService.ReportType;
+import com.qcadoo.security.api.SecurityRole;
+import com.qcadoo.security.api.SecurityRolesService;
+import com.qcadoo.security.constants.QcadooSecurityConstants;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jdom.Document;
@@ -77,12 +80,25 @@ public class ReportDevelopmentController {
     @Autowired
     private ReportService reportService;
 
+    @Autowired
+    private SecurityRolesService securityRolesService;
+
     @Value("${showReportDevelopment}")
     private boolean showReportDevelopment;
 
+    private boolean isAccessNotAllowed() {
+        if (!showReportDevelopment) {
+            return true;
+        }
+
+        SecurityRole adminRole = securityRolesService.getRoleByIdentifier(QcadooSecurityConstants.ROLE_ADMIN);
+
+        return !Objects.nonNull(adminRole) || !securityRolesService.canAccess(adminRole);
+    }
+
     @RequestMapping(value = "developReport/hql", method = RequestMethod.GET)
     public ModelAndView showHqlForm() {
-        if (!showReportDevelopment) {
+        if (isAccessNotAllowed()) {
             return new ModelAndView(new RedirectView("/"));
         }
 
@@ -91,7 +107,7 @@ public class ReportDevelopmentController {
 
     @RequestMapping(value = "developReport/hql", method = RequestMethod.POST)
     public ModelAndView executeHql(@RequestParam(L_HQL) final String hql) {
-        if (!showReportDevelopment) {
+        if (isAccessNotAllowed()) {
             return new ModelAndView(new RedirectView("/"));
         }
 
@@ -105,7 +121,7 @@ public class ReportDevelopmentController {
 
                 List<String> headers = new ArrayList<String>();
 
-                if (!isDynamicDataDefinition(dataDefinition)) {
+                if (isNotDynamicDataDefinition(dataDefinition)) {
                     headers.add("id");
                 }
 
@@ -116,7 +132,7 @@ public class ReportDevelopmentController {
                 for (Entity entity : entities) {
                     List<String> row = new ArrayList<String>();
 
-                    if (!isDynamicDataDefinition(dataDefinition)) {
+                    if (isNotDynamicDataDefinition(dataDefinition)) {
                         row.add(String.valueOf(entity.getId()));
                     }
 
@@ -148,13 +164,13 @@ public class ReportDevelopmentController {
                 .addObject("isError", true);
     }
 
-    private boolean isDynamicDataDefinition(final DataDefinition dataDefinition) {
-        return dataDefinition.getPluginIdentifier().equals("qcadooModel") && dataDefinition.getName().startsWith("dynamic");
+    private boolean isNotDynamicDataDefinition(final DataDefinition dataDefinition) {
+        return !dataDefinition.getPluginIdentifier().equals("qcadooModel") || !dataDefinition.getName().startsWith("dynamic");
     }
 
     @RequestMapping(value = "developReport/report", method = RequestMethod.GET)
     public ModelAndView showReportForm() {
-        if (!showReportDevelopment) {
+        if (isAccessNotAllowed()) {
             return new ModelAndView(new RedirectView("/"));
         }
 
@@ -163,7 +179,7 @@ public class ReportDevelopmentController {
 
     @RequestMapping(value = "developReport/report", method = RequestMethod.POST)
     public ModelAndView uploadReportFile(@RequestParam("file") final MultipartFile file, final HttpServletRequest request) {
-        if (!showReportDevelopment) {
+        if (isAccessNotAllowed()) {
             return new ModelAndView(new RedirectView("/"));
         }
 
@@ -216,7 +232,7 @@ public class ReportDevelopmentController {
     public ModelAndView generateReport(@RequestParam(value = L_TEMPLATE) final String template,
             @RequestParam(value = "type") final String type, @RequestParam(value = L_LOCALE) final String locale,
             final HttpServletRequest request, final HttpServletResponse response) {
-        if (!showReportDevelopment) {
+        if (isAccessNotAllowed()) {
             return new ModelAndView(new RedirectView("/"));
         }
 

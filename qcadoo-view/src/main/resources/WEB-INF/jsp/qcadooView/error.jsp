@@ -207,7 +207,7 @@
 		    	</c:otherwise>
 		    </c:choose>
 	        <div id="contentDiv">
-	        		<h1>${errorHeader}</h1>
+	        		<h1><c:out value="${errorHeader}" escapeXml="true" /></h1>
 	        	<div>
 	        		${errorExplanation}
 	        	</div>

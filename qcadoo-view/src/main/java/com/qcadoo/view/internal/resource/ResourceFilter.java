@@ -36,7 +36,9 @@ public final class ResourceFilter implements Filter {
 
     private boolean useJarStaticResources;
 
-    private static final List<String> NOT_STATIC_EXTENSIONS = Arrays.asList(new String[] { "html", "pdf", "xls", "xlsx", "json", "" });
+    private static final List<String> NOT_STATIC_EXTENSIONS = Arrays.asList("html", "pdf", "xls", "xlsx", "json", "");
+
+    private static final String WELCOME_FILE = "index.jsp";
 
     @Autowired
     private ResourceService resourceService;
@@ -46,13 +48,15 @@ public final class ResourceFilter implements Filter {
             throws IOException, ServletException {
 
         HttpServletRequest httpRequest = (HttpServletRequest) request;
-        String uri = httpRequest.getRequestURI();
-        if (uri.charAt(0) == '/') {
+        String uri = getContainerPath(httpRequest);
+        if (!uri.isEmpty() && uri.charAt(0) == '/') {
             uri = uri.substring(1);
         }
 
         String[] uriParts = uri.split("/");
-        if ("files".equals(uriParts[0]) || "rest".equals(uriParts[0])) {
+        // the container maps a request for the context root to the welcome file before filters run
+        if ("files".equals(uriParts[0]) || "rest".equals(uriParts[0]) || WELCOME_FILE.equals(uri)
+                || isContextRootRequest(httpRequest)) {
             chain.doFilter(request, response);
             return;
         }
@@ -64,6 +68,21 @@ public final class ResourceFilter implements Filter {
         } else {
             chain.doFilter(request, response);
         }
+    }
+
+    /**
+     * Returns the decoded, normalized path the container uses to map the request (without context path and path
+     * parameters such as ";a.html"), so the decision is made on the same path that will actually be served.
+     */
+    private String getContainerPath(final HttpServletRequest httpRequest) {
+        String servletPath = httpRequest.getServletPath();
+        String pathInfo = httpRequest.getPathInfo();
+
+        return (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
+    }
+
+    private boolean isContextRootRequest(final HttpServletRequest httpRequest) {
+        return (httpRequest.getContextPath() + "/").equals(httpRequest.getRequestURI());
     }
 
     @Override

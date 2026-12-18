@@ -34,6 +34,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.util.HtmlUtils;
 
 import com.qcadoo.localization.api.TranslationService;
 
@@ -109,7 +110,7 @@ public class ErrorController {
         if (exception != null && showExceptionDetails) {
             mav.addObject("showDetails", true);
 
-            mav.addObject("rootException", getRootException(exception));
+            mav.addObject("rootException", HtmlUtils.htmlEscape(String.valueOf(getRootException(exception))));
             mav.addObject("stackTrace", getStackTrace(exception));
 
             mav.addObject("exceptionCauseText", translationService.translate("qcadooView.errorPage.details.causeText", locale));
@@ -134,7 +135,7 @@ public class ErrorController {
         StringWriter sw = new StringWriter();
         PrintWriter pw = new PrintWriter(sw);
         exception.printStackTrace(pw);
-        String stackTrace = sw.toString();
+        String stackTrace = HtmlUtils.htmlEscape(sw.toString());
         return stackTrace.replace(System.getProperty("line.separator"), "<br/>\n").replace("\t", "&nbsp;&nbsp;&nbsp;&nbsp;");
     }
 }
