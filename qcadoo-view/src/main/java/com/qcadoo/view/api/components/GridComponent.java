@@ -88,6 +88,13 @@ public interface GridComponent extends ComponentState {
     void reloadEntities();
 
     /**
+     * Returns number of all records of the current grid, with its filters and restrictions applied, regardless of paging
+     *
+     * @return number of all records
+     */
+    int getTotalNumberOfEntities();
+
+    /**
      * Returns column names of the current grid
      * 
      * @return column names

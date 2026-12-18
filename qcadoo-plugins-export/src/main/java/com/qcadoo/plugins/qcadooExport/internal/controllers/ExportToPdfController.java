@@ -89,6 +89,9 @@ public class ExportToPdfController {
     @Autowired
     private ExportToFileColumnsHelper<ExportToPdfColumns> exportToFileColumnsHelper;
 
+    @Autowired
+    private ExportRowsLimitChecker exportRowsLimitChecker;
+
     @Monitorable(threshold = 500)
     @ResponseBody
     @RequestMapping(value = { L_CONTROLLER_PATH }, method = RequestMethod.POST)
@@ -97,8 +100,6 @@ public class ExportToPdfController {
             @RequestHeader("User-Agent") final String userAgent) {
 
         try {
-            changeMaxResults(body);
-
             ViewDefinitionState state = crudService.invokeEvent(pluginIdentifier, viewName, body, locale);
 
             GridComponent grid = (GridComponent) state.getComponentByReference(QcadooViewConstants.L_GRID);
@@ -108,6 +109,10 @@ public class ExportToPdfController {
                 if (args.length() > 0) {
                     grid = (GridComponent) state.getComponentByReference(args.getString(0));
                 }
+            }
+
+            if (!exportRowsLimitChecker.canExport(grid)) {
+                return crudService.renderView(state);
             }
 
             Document document = new Document(PageSize.A4.rotate());
@@ -188,29 +193,6 @@ public class ExportToPdfController {
     private void addPdfTableCells(final PdfPTable pdfTable, final List<Map<String, String>> rows, final List<String> columns,
             final String viewName) {
         rows.forEach(row -> columns.forEach(column -> pdfTable.addCell(new Phrase(row.get(column), FontUtils.getDejavuRegular7Dark()))));
-    }
-
-    private void changeMaxResults(final JSONObject json) throws JSONException {
-        JSONObject component = getComponent(json, getComponentName(json));
-
-        component.getJSONObject("content").put("firstEntity", 0);
-        component.getJSONObject("content").put("maxEntities", Integer.MAX_VALUE);
-    }
-
-    private JSONObject getComponent(final JSONObject json, final String componentName) throws JSONException {
-        String[] path = componentName.split("\\.");
-
-        JSONObject component = json;
-
-        for (String p : path) {
-            component = component.getJSONObject("components").getJSONObject(p);
-        }
-
-        return component;
-    }
-
-    private String getComponentName(final JSONObject body) throws JSONException {
-        return body.getJSONObject("event").getString("component");
     }
 
 }

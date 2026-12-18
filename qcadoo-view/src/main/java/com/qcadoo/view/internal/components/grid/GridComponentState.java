@@ -124,6 +124,8 @@ public final class GridComponentState extends AbstractComponentState implements 
 
     private List<Entity> entities;
 
+    private boolean entitiesLoadedFromDatabase = false;
+
     private int totalEntities;
 
     private int firstResult;
@@ -468,6 +470,8 @@ public final class GridComponentState extends AbstractComponentState implements 
 
                 entities.add(getDataDefinition().get(entityId));
             }
+
+            entitiesLoadedFromDatabase = false;
         }
     }
 
@@ -661,8 +665,18 @@ public final class GridComponentState extends AbstractComponentState implements 
     @Override
     public void setEntities(final List<Entity> entities) {
         this.entities = entities;
+        this.entitiesLoadedFromDatabase = false;
 
         totalEntities = entities.size();
+    }
+
+    @Override
+    public int getTotalNumberOfEntities() {
+        if (Objects.isNull(entities)) {
+            eventPerformer.reload();
+        }
+
+        return totalEntities;
     }
 
     @Override
@@ -917,53 +931,10 @@ public final class GridComponentState extends AbstractComponentState implements 
         }
 
         private void reload() {
-            if (Objects.isNull(belongsToFieldDefinition) || Objects.nonNull(belongsToEntityId)) {
-                SearchCriteriaBuilder criteria = getDataDefinition().find();
+            try {
+                SearchCriteriaBuilder criteria = createCriteria(true);
 
-                if (Objects.nonNull(belongsToFieldDefinition) && !useDto) {
-                    if (belongsToFieldDefinition.getType() instanceof ManyToManyType) {
-                        String belongsToFieldName = belongsToFieldDefinition.getName();
-
-                        criteria.createAlias(belongsToFieldName, belongsToFieldName)
-                                .add(SearchRestrictions.eq(belongsToFieldName + ".id", belongsToEntityId));
-                    } else {
-                        // criteria.add(SearchRestrictions.belongsTo(belongsToFieldDefinition.getName(), ((DataDefinitionHolder)
-                        // belongsToFieldDefinition.getType()).getDataDefinition(), belongsToEntityId));
-                        criteria.add(SearchRestrictions.eq(belongsToFieldDefinition.getName() + ".id", belongsToEntityId));
-                    }
-                }
-                if (useDto) {
-                    criteria.add(SearchRestrictions.eq(buildDtoIdFieldName(belongsToFieldDefinition.getName()),
-                            belongsToEntityId.intValue()));
-                }
-
-                try {
-                    if (filtersEnabled) {
-                        GridComponentFilterUtils.addFilters(filters, columns, getDataDefinition(), criteria);
-                    }
-
-                    if (multiSearchEnabled) {
-                        GridComponentFilterUtils.addMultiSearchFilter(multiSearchFilter, columns, getDataDefinition(), criteria);
-                    }
-
-                    if (Objects.nonNull(customRestriction)) {
-                        customRestriction.addRestriction(criteria);
-                    }
-
-                    if (activable && onlyActive) {
-                        criteria.add(SearchRestrictions.eq("active", true));
-                    }
-                    if (activable && onlyInactive) {
-                        criteria.add(SearchRestrictions.eq("active", false));
-                    }
-
-                    addOrder(criteria);
-                    addPaging(criteria);
-
-                    if (Objects.nonNull(criteriaModifier)) {
-                        criteriaModifier.modifyCriteria(criteria, criteriaModifierParameter);
-                    }
-
+                if (Objects.nonNull(criteria)) {
                     SearchResult result = criteria.list();
 
                     if (repeatWithFixedFirstResult(result)) {
@@ -973,14 +944,90 @@ public final class GridComponentState extends AbstractComponentState implements 
 
                     entities = result.getEntities();
                     totalEntities = result.getTotalNumberOfEntities();
-                } catch (GridComponentFilterException gcfe) {
-                    addMessage("qcadooView.grid.filter.incorrectValue", MessageType.FAILURE, gcfe.getFilterValue());
-
+                } else {
                     clear();
                 }
-            } else {
+            } catch (GridComponentFilterException gcfe) {
+                addMessage("qcadooView.grid.filter.incorrectValue", MessageType.FAILURE, gcfe.getFilterValue());
+
                 clear();
             }
+
+            entitiesLoadedFromDatabase = true;
+        }
+
+        private List<Entity> findEntitiesToExport(final Set<Long> entityIds) {
+            try {
+                SearchCriteriaBuilder criteria = createCriteria(false);
+
+                if (Objects.isNull(criteria)) {
+                    return Lists.newArrayList();
+                }
+
+                if (Objects.nonNull(entityIds)) {
+                    criteria.add(SearchRestrictions.in("id", entityIds));
+                }
+
+                return criteria.list().getEntities();
+            } catch (GridComponentFilterException gcfe) {
+                return Lists.newArrayList();
+            }
+        }
+
+        private SearchCriteriaBuilder createCriteria(final boolean withPaging) throws GridComponentFilterException {
+            if (Objects.nonNull(belongsToFieldDefinition) && Objects.isNull(belongsToEntityId)) {
+                return null;
+            }
+
+            SearchCriteriaBuilder criteria = getDataDefinition().find();
+
+            if (Objects.nonNull(belongsToFieldDefinition) && !useDto) {
+                if (belongsToFieldDefinition.getType() instanceof ManyToManyType) {
+                    String belongsToFieldName = belongsToFieldDefinition.getName();
+
+                    criteria.createAlias(belongsToFieldName, belongsToFieldName)
+                            .add(SearchRestrictions.eq(belongsToFieldName + ".id", belongsToEntityId));
+                } else {
+                    // criteria.add(SearchRestrictions.belongsTo(belongsToFieldDefinition.getName(), ((DataDefinitionHolder)
+                    // belongsToFieldDefinition.getType()).getDataDefinition(), belongsToEntityId));
+                    criteria.add(SearchRestrictions.eq(belongsToFieldDefinition.getName() + ".id", belongsToEntityId));
+                }
+            }
+            if (useDto) {
+                criteria.add(SearchRestrictions.eq(buildDtoIdFieldName(belongsToFieldDefinition.getName()),
+                        belongsToEntityId.intValue()));
+            }
+
+            if (filtersEnabled) {
+                GridComponentFilterUtils.addFilters(filters, columns, getDataDefinition(), criteria);
+            }
+
+            if (multiSearchEnabled) {
+                GridComponentFilterUtils.addMultiSearchFilter(multiSearchFilter, columns, getDataDefinition(), criteria);
+            }
+
+            if (Objects.nonNull(customRestriction)) {
+                customRestriction.addRestriction(criteria);
+            }
+
+            if (activable && onlyActive) {
+                criteria.add(SearchRestrictions.eq("active", true));
+            }
+            if (activable && onlyInactive) {
+                criteria.add(SearchRestrictions.eq("active", false));
+            }
+
+            addOrder(criteria);
+
+            if (withPaging) {
+                addPaging(criteria);
+            }
+
+            if (Objects.nonNull(criteriaModifier)) {
+                criteriaModifier.modifyCriteria(criteria, criteriaModifierParameter);
+            }
+
+            return criteria;
         }
 
         private void clear() {
@@ -1076,13 +1123,39 @@ public final class GridComponentState extends AbstractComponentState implements 
 
         List<Map<String, String>> values = Lists.newArrayList();
 
-        for (Entity entity : entities) {
-            if (mode == ExportMode.ALL || (mode == ExportMode.SELECTED && getSelectedEntitiesIds().contains(entity.getId()))) {
-                values.add(convertEntityToMap(entity));
-            }
+        for (Entity entity : getEntitiesToExport(mode)) {
+            values.add(convertEntityToMap(entity));
         }
 
         return values;
+    }
+
+    private List<Entity> getEntitiesToExport(final ExportMode mode) {
+        if (!entitiesLoadedFromDatabase) {
+            if (mode == ExportMode.ALL) {
+                return entities;
+            }
+
+            List<Entity> selectedEntitiesToExport = Lists.newArrayList();
+
+            for (Entity entity : entities) {
+                if (getSelectedEntitiesIds().contains(entity.getId())) {
+                    selectedEntitiesToExport.add(entity);
+                }
+            }
+
+            return selectedEntitiesToExport;
+        }
+
+        if (mode == ExportMode.ALL) {
+            return eventPerformer.findEntitiesToExport(null);
+        }
+
+        if (getSelectedEntitiesIds().isEmpty()) {
+            return Lists.newArrayList();
+        }
+
+        return eventPerformer.findEntitiesToExport(getSelectedEntitiesIds());
     }
 
     private Map<String, String> convertEntityToMap(final Entity entity) {

@@ -69,6 +69,9 @@ public class ExportToCsvController {
     @Autowired
     private ExportToCsv exportToCsv;
 
+    @Autowired
+    private ExportRowsLimitChecker exportRowsLimitChecker;
+
     @Monitorable(threshold = 500)
     @ResponseBody
     @RequestMapping(value = { L_CONTROLLER_PATH }, method = RequestMethod.POST)
@@ -77,8 +80,6 @@ public class ExportToCsvController {
             @RequestHeader("User-Agent") final String userAgent) {
 
         try {
-            changeMaxResults(body);
-
             ViewDefinitionState state = crudService.invokeEvent(pluginIdentifier, viewName, body, locale);
 
             GridComponent grid = (GridComponent) state.getComponentByReference(QcadooViewConstants.L_GRID);
@@ -88,6 +89,10 @@ public class ExportToCsvController {
                 if (args.length() > 0) {
                     grid = (GridComponent) state.getComponentByReference(args.getString(0));
                 }
+            }
+
+            if (!exportRowsLimitChecker.canExport(grid)) {
+                return crudService.renderView(state);
             }
 
             List<String> columns = getColumns(grid);
@@ -130,29 +135,6 @@ public class ExportToCsvController {
         });
 
         return columnNames;
-    }
-
-    private void changeMaxResults(final JSONObject json) throws JSONException {
-        JSONObject component = getComponent(json, getComponentName(json));
-
-        component.getJSONObject("content").put("firstEntity", 0);
-        component.getJSONObject("content").put("maxEntities", Integer.MAX_VALUE);
-    }
-
-    private JSONObject getComponent(final JSONObject json, final String componentName) throws JSONException {
-        String[] path = componentName.split("\\.");
-
-        JSONObject component = json;
-
-        for (String p : path) {
-            component = component.getJSONObject("components").getJSONObject(p);
-        }
-
-        return component;
-    }
-
-    private String getComponentName(final JSONObject body) throws JSONException {
-        return body.getJSONObject("event").getString("component");
     }
 
 }
